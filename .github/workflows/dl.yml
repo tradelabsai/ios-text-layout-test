@@ -17,7 +17,7 @@ jobs:
               for x in q[-14:]: print('INDEX', x.get('name'), x.get('simulatorVersion'), x.get('hostRequirements'), x.get('contentType'), str(x.get('source'))[-60:], x.get('fileSize'))
           except Exception as e: print('INDEX no', repr(e)[:200])
           P
-          for v in 27.2 27.1 27.0; do echo "TRY $v"; xcodebuild -downloadPlatform iOS -buildVersion $v 2>&1 | tr '\r' '\n' | grep -v '^$' | tail -3; xcrun simctl list runtimes | grep -E "iOS 27" && break; done
+          for v in 24B8117 24B91016s 24A94425 24C64; do echo "TRY $v"; xcodebuild -downloadPlatform iOS -buildVersion $v 2>&1 | tr '\r' '\n' | grep -v '^$' | tail -3 | cut -c1-300; xcrun simctl list runtimes | grep -E "iOS 27" && break; done
           xcrun simctl list runtimes | grep iOS; xcrun simctl runtime list 2>/dev/null | head -30
           xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc -framework UIKit -framework Foundation -framework CoreText -framework CoreGraphics main.m -o t
           R=$(xcrun simctl list runtimes | grep -E '^iOS 27' | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1); [ -z "$R" ] && { echo "NO iOS 27 here"; exit 0; }
