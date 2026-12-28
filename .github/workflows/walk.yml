@@ -29,7 +29,7 @@ jobs:
           for r in $RUNS; do
             n=$((n+1)); C=${r%%:*}; O=${r##*:}; echo "RESULT ==== $n: pages $C, observer $O"
             xcrun simctl uninstall $D com.example.lab 2>/dev/null
-            $B -c "Set :EXUpdatesURL $LAB_URL" "$P"; $B -c "Delete :EXUpdatesRequestHeaders" "$P" 2>/dev/null; $B -c "Add :EXUpdatesRequestHeaders dict" "$P"; $B -c "Add :EXUpdatesRequestHeaders:expo-channel-name string $C" "$P"; $B -c "Set :EXUpdatesLaunchWaitMs 90000" "$P"
+            $B -c "Set :EXUpdatesURL $LAB_URL" "$P"; $B -c "Delete :EXUpdatesRequestHeaders" "$P" 2>/dev/null; $B -c "Add :EXUpdatesRequestHeaders dict" "$P"; $B -c "Add :EXUpdatesRequestHeaders:expo-channel-name string $C" "$P"; $B -c "Set :EXUpdatesLaunchWaitMs 90000" "$P"; $B -c "Delete :EXUpdatesHasEmbeddedUpdate" "$P" 2>/dev/null; $B -c "Add :EXUpdatesHasEmbeddedUpdate bool false" "$P"
             [ $n = 1 ] && $B -c "Print" "$P" | grep -vi url
             codesign -f -s - --timestamp=none "$A" 2>&1 | tail -1; xcrun simctl install $D "$A" || echo "install failed"
             mkdir -p run$n; cp observer.dylib run$n/; (cd run$n && python3 ../walk.py $D "$A" "$O") || BAD=1
