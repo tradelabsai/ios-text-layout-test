@@ -1,0 +1,20 @@
+name: big27
+on: { push: { branches: [big27] }, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  text:
+    strategy: { fail-fast: false, matrix: { mac: [xcode-27, macos-26] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers | tr '\n' ' '; X=/Applications/Xcode_27.2.app; [ -d $X ] && sudo xcode-select -s $X; xcodebuild -version | tr '\n' ' '; uptime; uname -m
+          xcrun simctl list runtimes | grep iOS
+          xcrun -sdk iphonesimulator clang -arch $(uname -m) -mios-simulator-version-min=17.0 -fobjc-arc -framework UIKit -framework Foundation -framework CoreText -framework CoreGraphics main.m -o t || exit 0
+          V=$(xcrun simctl list runtimes | grep -E '^iOS 2[67]' | grep -v unavailable | grep -v iPhone19 | awk '{print $2}' | sort -V | tail -1); D=$(xcrun simctl list devices available | awk -v v="-- iOS $V --" '$0==v{p=1;next} /^--/{p=0} p' | grep -E "iPhone 17 " | grep -oE '[0-9A-F-]{36}' | head -1); echo "iOS $V device $D"
+          N=$(( $(sysctl -n hw.ncpu) )); [ $N -gt 6 ] && N=6
+          for n in $(seq 0 $((N-1))); do xcrun simctl spawn -s $D "$PWD/t" "$PWD" $n $N 420 > out$n.txt 2>&1 & done
+          for i in $(seq 1 200); do sleep 3; if grep -q "HANG\|ENDLESS" out*.txt; then P=$(pgrep -f "$PWD/t " | head -6); for p in $P; do sample $p 1 -file s$p.txt >/dev/null 2>&1; done; break; fi; if [ $(grep -l "^END" out*.txt | wc -l) -ge $N ]; then break; fi; done
+          wait; cat out*.txt; for f in s*.txt; do [ -f "$f" ] && grep -nE "case[0-9]+|NSLayout|NSATS|NSGlyph|Typesetter|CTLine|CTRun|TLine|UIFoundation" "$f" | head -40; done; uptime; true
