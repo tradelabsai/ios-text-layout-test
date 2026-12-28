@@ -3,13 +3,13 @@ on: [push, workflow_dispatch]
 permissions: { contents: read }
 jobs:
   text:
-    runs-on: xcode-27
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { ios: ['27.2', '27.0'] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: xcode-27, ios: '27.2' }, { os: macos-26, ios: '26.5' } ] } }
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app; xcrun simctl list runtimes | grep iOS
+          [ -d /Applications/Xcode_27.2.app ] && sudo xcode-select -s /Applications/Xcode_27.2.app; xcrun simctl list runtimes | grep iOS
           xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc -framework UIKit -framework Foundation -framework CoreText -framework CoreGraphics main.m -o t
           R=com.apple.CoreSimulator.SimRuntime.iOS-$(echo ${{ matrix.ios }} | tr . -); T=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPhone-1[5-8][^)]*' | tail -1)
           D=$(xcrun simctl create lab "$T" "$R"); xcrun simctl boot $D; xcrun simctl bootstatus $D
