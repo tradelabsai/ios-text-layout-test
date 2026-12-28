@@ -1,0 +1,28 @@
+name: dl
+on: { push: { branches: [dl] } }
+permissions: { contents: read }
+jobs:
+  dl:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers | tr '\n' ' '; ls -d /Applications/Xcode*.app | tail -4
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '; df -h / | tail -1
+          curl -s https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex -o i.plist; plutil -convert json i.plist -o i.json 2>/dev/null; python3 - <<'P'
+          import json
+          try:
+              d=json.load(open('i.json')); q=[x for x in d.get('downloadables',[]) if 'iOS' in x.get('name','') and any(v in x.get('name','') for v in('27.','26.5','26.6'))]
+              for x in q[-14:]: print('INDEX', x.get('name'), x.get('simulatorVersion'), x.get('hostRequirements'), x.get('contentType'), str(x.get('source'))[-60:], x.get('fileSize'))
+          except Exception as e: print('INDEX no', repr(e)[:200])
+          P
+          for v in 27.2 27.1 27.0; do echo "TRY $v"; xcodebuild -downloadPlatform iOS -buildVersion $v 2>&1 | tr '\r' '\n' | grep -v '^$' | tail -3; xcrun simctl list runtimes | grep -E "iOS 27" && break; done
+          xcrun simctl list runtimes | grep iOS; xcrun simctl runtime list 2>/dev/null | head -30
+          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc -framework UIKit -framework Foundation -framework CoreText -framework CoreGraphics main.m -o t
+          R=$(xcrun simctl list runtimes | grep -E '^iOS 27' | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1); [ -z "$R" ] && { echo "NO iOS 27 here"; exit 0; }
+          for T in $(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPhone-1[678][^)]*' | sort -V | uniq); do D=$(xcrun simctl create lab "$T" "$R" 2>/dev/null) && break; done; echo "runtime $R device $T $D"
+          xcrun simctl boot $D; xcrun simctl bootstatus $D | tail -2
+          for n in 0 1 2; do xcrun simctl spawn $D "$PWD/t" "$PWD" $n 3 > out$n.txt 2>&1 & done
+          for i in $(seq 1 200); do sleep 3; if grep -q HANG out*.txt; then P=$(pgrep -f "$PWD/t " | head -3); for p in $P; do sample $p 1 -file s$p.txt >/dev/null 2>&1; done; break; fi; if [ $(grep -l "^END" out*.txt | wc -l) -ge 3 ]; then break; fi; done
+          wait; cat out*.txt; for f in s*.txt; do [ -f "$f" ] && grep -nE "NSLayout|NSATS|NSGlyph|Typesetter|CTLine|CTRun|TLine|UIFoundation" "$f" | head -40; done; true
