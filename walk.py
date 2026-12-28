@@ -3,6 +3,9 @@ import http.server,json,os,re,subprocess,sys,threading,time,urllib.parse
 UDID,APP,DEV=sys.argv[1],sys.argv[2],sys.argv[3]=='1'; PLAN=json.loads(os.environ['PLAN']); ID='com.example.lab'
 S={'beat':0,'w':'','done':False,'again':False,'say':[]}; os.makedirs('shots',exist_ok=True); T0=time.time()
 def p(*a): print(f'{time.time()-T0:6.1f}',*a,flush=True)
+def shot(n):       # a Duo has two screens: which one is lit is said by duo.py
+    r=subprocess.run(['xcrun','simctl','io',UDID,'screenshot',*(['--display='+str(S['disp'])] if S.get('disp') else []),'shots/'+re.sub(r'[^\w-]','',n)+'.png'],capture_output=True,text=True)
+    if r.returncode: p('no picture',n,(r.stderr or r.stdout).strip()[-200:])
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a): pass
     def ok(s,b=b'{}'): s.send_response(200); s.send_header('Content-Type','application/json'); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)
@@ -11,7 +14,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path=='/beat': S['beat']=time.time(); S['w']=q.get('w',''); return s.ok()
         if u.path=='/plan': return s.ok(json.dumps(PLAN).encode())
         if u.path=='/again': S['again']=True; return s.ok()
-        if u.path=='/shot': subprocess.run(['xcrun','simctl','io',UDID,'screenshot','shots/'+re.sub(r'[^\w-]','',q.get('n','x'))+'.png'],capture_output=True); return s.ok()
+        if u.path=='/shot': shot(S.get('pose','')+q.get('n','x')); return s.ok()
         s.ok()
     def do_POST(s):
         t=s.rfile.read(int(s.headers.get('Content-Length',0))).decode('utf-8','replace'); S['say'].append(t); u=''
