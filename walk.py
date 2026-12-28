@@ -34,9 +34,20 @@ def look(pid,n):
         p(name,'thread:'); [print('        ',x[:170]) for x in (keep if len(keep)<34 else keep[:8]+['...']+keep[-24:])]
 if __name__=='__main__':
     langs=PLAN['langs']; stuck=0; n=0
-    pid=start(); t=time.time()
-    while not S['again'] and time.time()-t<150: time.sleep(1)
-    p('first start:','ready' if S['again'] else 'the app pages did not come (no answer)'); 
+    box=''
+    def have():      # how much of the pages has come down, and the last words of the part that fetches them
+        global_box=subprocess.run(['xcrun','simctl','get_app_container',UDID,ID,'data'],capture_output=True,text=True).stdout.strip(); d=global_box+'/Library/Application Support/.expo-internal'
+        F=[os.path.join(d,x) for x in os.listdir(d)] if os.path.isdir(d) else []; return len(F),sum(os.path.getsize(x) for x in F if os.path.isfile(x))//1048576,global_box
+    for k in range(6):
+        S['again']=False; pid=start(); t=time.time(); before=-1; still=0
+        while not S['again'] and time.time()-t<240:
+            time.sleep(5); c=have(); still=still+1 if c[0]==before else 0; before=c[0]
+            if time.time()-t>100 and still>5: break      # past its patience and nothing more comes: open it anew
+        p('start',k+1,'ready' if S['again'] else 'no answer','| files, MB:',have()[:2],'after',round(time.time()-t),'s')
+        if S['again']: break
+        f=[x for r_,_,L in os.walk(have()[2]+'/Library/Application Support') for x in [os.path.join(r_,y) for y in L if 'updates' in y and y.endswith('.txt')]]
+        for x in f[:1]:
+            for l in open(x,errors='replace').read().split('\n')[-7:]: print('        ',re.sub(r'https?://[^\s"]+','(address)',l)[:260])
     if not S['again']: subprocess.run(['xcrun','simctl','io',UDID,'screenshot','shots/nothing.png'],capture_output=True); sys.exit(3)
     for r in range(int(PLAN.get('rounds',1))):
         left=list(langs)
