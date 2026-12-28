@@ -14,7 +14,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path=='/shot': subprocess.run(['xcrun','simctl','io',UDID,'screenshot','shots/'+re.sub(r'[^\w-]','',q.get('n','x'))+'.png'],capture_output=True); return s.ok()
         s.ok()
     def do_POST(s):
-        t=s.rfile.read(int(s.headers.get('Content-Length',0))).decode('utf-8','replace'); S['say'].append(t); p('  ',t); 
+        t=s.rfile.read(int(s.headers.get('Content-Length',0))).decode('utf-8','replace'); S['say'].append(t); u=''
+        if t.startswith('OK') and S.get('pid'):
+            u=subprocess.run(['ps','-o','%cpu=,rss=','-p',str(S['pid'])],capture_output=True,text=True).stdout.split(); u='| processor %s%%, memory %d MB'%(u[0],int(u[1])//1024) if len(u)==2 else ''
+        p('  ',t,u)
         if t=='DONE' or t.startswith('BROKE'): S['done']=True
         s.ok()
 threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1',9911),H).serve_forever,daemon=True).start()
@@ -23,7 +26,7 @@ def start():
     if DEV: e['SIMCTL_CHILD_DYLD_INSERT_LIBRARIES']=os.path.abspath('observer.dylib')
     S.update(beat=0,done=False,again=False); o=subprocess.run(['xcrun','simctl','launch','--terminate-running-process',UDID,ID],capture_output=True,text=True,env=e); m=re.search(r': (\d+)',o.stdout)
     if not m: p('no start',o.stdout[-300:],o.stderr[-300:]); return 0
-    return int(m[1])
+    S['pid']=int(m[1]); return S['pid']
 def look(pid,n):
     f=f'stack{n}.txt'; subprocess.run(['sample',str(pid),'2','-mayDie','-file',f],capture_output=True); t=open(f,errors='replace').read() if os.path.exists(f) else ''
     for name,want in (('MAIN',r'com\.apple\.main-thread'),('JS',r'com\.facebook\.react\.runtime\.JavaScript')):
