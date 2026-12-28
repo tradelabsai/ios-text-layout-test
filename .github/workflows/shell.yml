@@ -1,10 +1,10 @@
 name: shell
-on: { push: { branches: [shell] } }
+on: { push: { branches: [shellp] } }
 permissions: { contents: read }
 jobs:
   build:
-    strategy: { fail-fast: false, matrix: { kind: [plain, patched] } }
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { include: [ { kind: patched, os: macos-26, arch: arm64 }, { kind: patched, os: macos-26-intel, arch: x86_64 }, { kind: plain, os: macos-26-intel, arch: x86_64 } ] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env: { CI: "1", EXPO_NO_TELEMETRY: "1", LANG: en_US.UTF-8 }
     steps:
@@ -15,22 +15,19 @@ jobs:
         run: |
           npm install --no-audit --no-fund --legacy-peer-deps 2>&1 | tail -8
           if [ "${{ matrix.kind }}" = patched ]; then
-            npx expo install expo-build-properties -- --legacy-peer-deps 2>&1 | tail -3
-            node -e 'const f=require("fs"),a=JSON.parse(f.readFileSync("app.json"));a.expo.plugins=a.expo.plugins.filter(p=>p!=="expo-build-properties");a.expo.plugins.push(["expo-build-properties",{ios:{buildReactNativeFromSource:true}}]);f.writeFileSync("app.json",JSON.stringify(a))'
-            git apply --verbose patches/react-native+0.88.1.patch || patch -p1 < patches/react-native+0.88.1.patch
-            grep -c RCTNonNotifyingTextStorage node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
+            node -e 'const f=require("fs"),a=JSON.parse(f.readFileSync("app.json"));a.expo.plugins.push("./plugins/withCalmText");f.writeFileSync("app.json",JSON.stringify(a))'
           fi
       - name: pods
         run: |
           X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '
           npx expo prebuild -p ios --no-install 2>&1 | tail -12
-          cat ios/Podfile.properties.json; cd ios && (pod install > ../pod.log 2>&1 || { tail -60 ../pod.log; exit 1; }); tail -5 ../pod.log
+          cat ios/Podfile.properties.json; grep -c RCTNonNotifyingTextStorage node_modules/react-native/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm || true; cd ios && (pod install > ../pod.log 2>&1 || { tail -60 ../pod.log; exit 1; }); tail -5 ../pod.log
       - name: build
         run: |
           cd ios; date
-          xcodebuild -workspace Lab.xcworkspace -scheme Lab -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../dd ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../build.log 2>&1 || { grep -nE "error:|fatal error|Undefined symbol" ../build.log | sort -u | head -40; tail -40 ../build.log | cut -c1-300; exit 1; }
+          xcodebuild -workspace Lab.xcworkspace -scheme Lab -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../dd ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../build.log 2>&1 || { grep -nE "error:|fatal error|Undefined symbol" ../build.log | sort -u | head -40; tail -40 ../build.log | cut -c1-300; exit 1; }
           date; cd ..; A=$(ls -d dd/Build/Products/Release-iphonesimulator/*.app | head -1); du -sh "$A"; ls "$A" | head -40
-          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation observer.m -o observer.dylib
+          xcrun -sdk iphonesimulator clang -arch ${{ matrix.arch }} -mios-simulator-version-min=17.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation observer.m -o observer.dylib
           tar czf lab.tgz -C "$(dirname "$A")" "$(basename "$A")" -C "$PWD" observer.dylib
       - uses: actions/upload-artifact@v4
-        with: { name: "shell-${{ matrix.kind }}", path: lab.tgz, retention-days: 5 }
+        with: { name: "shell-${{ matrix.kind }}-${{ matrix.arch }}", path: lab.tgz, retention-days: 5 }
