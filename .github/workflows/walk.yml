@@ -1,0 +1,35 @@
+name: walk
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { default: macos-26 }
+      shell: { default: plain }
+      channel: { default: lab }
+      phone: { default: "1", description: "1: with the observer an iPhone on iOS 27 has" }
+      plan: { default: '{"langs":["ar","es"],"stay":1800}' }
+      build: { required: true, description: "run that made the shell" }
+permissions: { contents: read, actions: read }
+run-name: "${{ inputs.shell }} shell, ${{ inputs.channel }}, observer ${{ inputs.phone }}, ${{ inputs.runner }}"
+jobs:
+  walk:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: walk }
+      - uses: actions/download-artifact@v4
+        with: { name: "shell-${{ inputs.shell }}", run-id: "${{ inputs.build }}", github-token: "${{ github.token }}" }
+      - name: walk
+        env: { PLAN: "${{ inputs.plan }}", LAB_URL: "${{ secrets.LAB_URL }}", LAB_PASS: "${{ secrets.LAB_PASS }}", CHANNEL: "${{ inputs.channel }}" }
+        run: |
+          tar xzf lab.tgz; A=$(ls -d *.app | head -1); P=$A/Expo.plist; [ -f $P ] || P=$(find $A -name Expo.plist | head -1)
+          B=/usr/libexec/PlistBuddy; $B -c "Set :EXUpdatesURL $LAB_URL" $P; $B -c "Delete :EXUpdatesRequestHeaders" $P 2>/dev/null; $B -c "Add :EXUpdatesRequestHeaders dict" $P; $B -c "Add :EXUpdatesRequestHeaders:expo-channel-name string $CHANNEL" $P; $B -c "Set :EXUpdatesLaunchWaitMs 90000" $P; $B -c "Print" $P | grep -vi url
+          X=$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1); [ "${{ inputs.runner }}" = xcode-27 ] && X=/Applications/Xcode_27.2.app; sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '
+          R=$(xcrun simctl list runtimes | grep -E '^iOS' | grep -v unavailable | grep -v 'iOS 27.3' | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)
+          T=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPhone-1[67][^)]*' | sort -V | tail -1); D=$(xcrun simctl create lab "$T" "$R"); echo "$R $T"
+          xcrun simctl boot $D; xcrun simctl bootstatus $D | tail -1; codesign -f -s - --timestamp=none "$A" 2>&1 | tail -1; xcrun simctl install $D "$A"
+          python3 walk.py $D "$A" "${{ inputs.phone }}"; E=$?
+          tar cz shots stack*.txt 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LAB_PASS -out shots.enc; exit $E
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots.enc, retention-days: 2, if-no-files-found: ignore }
