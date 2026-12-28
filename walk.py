@@ -18,6 +18,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if t.startswith('OK') and S.get('pid'):
             u=subprocess.run(['ps','-o','%cpu=,rss=','-p',str(S['pid'])],capture_output=True,text=True).stdout.split(); u='| processor %s%%, memory %d MB'%(u[0],int(u[1])//1024) if len(u)==2 else ''
         p('  ',t,u)
+        if t.startswith('UP in'): S['again']=True
         if t=='DONE' or t.startswith('BROKE'): S['done']=True
         s.ok()
 threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1',9911),H).serve_forever,daemon=True).start()
@@ -29,12 +30,11 @@ def start():
     S['pid']=int(m[1]); return S['pid']
 def look(pid,n):
     f=f'stack{n}.txt'; subprocess.run(['sample',str(pid),'2','-mayDie','-file',f],capture_output=True); t=open(f,errors='replace').read() if os.path.exists(f) else ''
-    for name,want in (('MAIN',r'com\.apple\.main-thread'),('JS',r'com\.facebook\.react\.runtime\.JavaScript')):
+    for name,want in (('MAIN',r'com\.apple\.main-thread'),('JS',r'com\.facebook\.react\.runtime\.JavaScript')):   # what they are doing
         b=re.search(r'\n    \d+ Thread_[^\n]*'+want+r'[^\n]*\n(.*?)(?=\n    \d+ Thread_|\nTotal number)',t,re.S)
         if not b: p(name,'thread not found'); continue
-        L=[re.sub(r'\s*\(in ([^)]*)\).*',r'  [\1]',re.sub(r'^[\s+!:|]*\d+\s+','',x)) for x in b[1].split('\n')]
-        keep=[x for x in L if re.search(r'react|RCT|RNS|RNC|Rea|Expo|expo|NSText|NSLayout|NSATS|NSOperation|mutex|psynch|semaphore|mach_msg|Hermes|hermes|CFRunLoop(Run|Observer)|Yoga|yoga|TLine|CT[A-Z]|UIFoundation|dispatch_sync|notification|Notification',x)]
-        p(name,'thread:'); [print('        ',x[:170]) for x in (keep if len(keep)<34 else keep[:8]+['...']+keep[-24:])]
+        L=[re.sub(r'\s*\(in ([^)]*)\).*',r'  [\1]',re.sub(r'^[\s+!:|]*','',x)) for x in b[1].split('\n') if x.strip()]
+        p(name,'thread,',len(L),'lines:'); [print('        ',x[:210]) for x in (L if len(L)<76 else L[:26]+['...']+L[-48:])]
 if __name__=='__main__':
     langs=PLAN['langs']; stuck=0; n=0
     box=''
