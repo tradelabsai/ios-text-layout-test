@@ -1,0 +1,43 @@
+{
+ "expo": {
+  "name": "Lab",
+  "slug": "lab",
+  "version": "1.0.0",
+  "scheme": "lab",
+  "orientation": "default",
+  "userInterfaceStyle": "dark",
+  "runtimeVersion": "3",
+  "updates": {
+   "enabled": true,
+   "url": "https://example.com/none",
+   "checkAutomatically": "ON_LOAD",
+   "fallbackToCacheTimeout": 60000
+  },
+  "ios": {
+   "supportsTablet": true,
+   "bundleIdentifier": "com.example.lab",
+   "infoPlist": {
+    "NSAppTransportSecurity": {
+     "NSAllowsArbitraryLoads": true,
+     "NSAllowsLocalNetworking": true
+    },
+    "NSMicrophoneUsageDescription": "Test",
+    "NSPhotoLibraryUsageDescription": "Test",
+    "NSPhotoLibraryAddUsageDescription": "Test"
+   }
+  },
+  "plugins": [
+   "expo-status-bar",
+   [
+    "expo-splash-screen",
+    {
+     "backgroundColor": "#0a0a0f"
+    }
+   ],
+   "expo-localization",
+   "expo-video",
+   "expo-asset",
+   "expo-image"
+  ]
+ }
+}
