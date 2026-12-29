@@ -1,7 +1,6 @@
 name: face
 on: { push: { branches: [face] } }
 permissions: { contents: read }
-concurrency: { group: face, cancel-in-progress: true }
 jobs:
   look:
     runs-on: macos-26
@@ -26,6 +25,7 @@ jobs:
         if: always()
         with: { name: shots, path: look/shots, retention-days: 1, if-no-files-found: ignore }
   plugin:
+    if: "!contains(github.event.head_commit.message, 'look only')"
     runs-on: macos-26
     timeout-minutes: 60
     steps:

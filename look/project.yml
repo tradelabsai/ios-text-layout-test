@@ -19,6 +19,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     sources: [Tests.swift]
+    settings: { base: { GENERATE_INFOPLIST_FILE: "YES" } }
     dependencies: [ { target: Look } ]
 schemes:
   Look: { build: { targets: { Look: all, LookTests: [test] } }, test: { targets: [LookTests] } }
