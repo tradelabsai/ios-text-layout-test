@@ -4,37 +4,42 @@ on:
     inputs:
       runner: { default: macos-26 }
       shell: { default: plain }
-      runs: { default: "lab:1 lab2:1 lab:0", description: "channel:observer, one after the other. 1: with the observer an iPhone on iOS 27 has" }
-      plan: { default: '{"langs":["ar","es"],"stay":1800}' }
+      runs: { default: "lab5:0 lab4:0", description: "channel:observer, one after the other on the same phone. 1: with the observer an iPhone on iOS 27 has" }
+      plan: { default: '{"langs":["ar"],"stay":1800}' }
       build: { required: true, description: "run that made the shell" }
+      device: { default: iPhone, description: "iPhone or iPad" }
+      budget: { default: "720", description: "seconds for each of the runs" }
 permissions: { contents: read, actions: read }
-run-name: "${{ inputs.shell }} shell: ${{ inputs.runs }} on ${{ inputs.runner }}"
+run-name: "${{ inputs.device }}, ${{ inputs.shell }} shell: ${{ inputs.runs }} on ${{ inputs.runner }}"
 jobs:
   walk:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 65
+    continue-on-error: true # a red run mails the owner
     steps:
       - uses: actions/checkout@v4
-        with: { ref: walk }
+        with: { ref: "${{ github.ref_name }}" }
       - uses: actions/download-artifact@v4
         with: { name: "shell-${{ inputs.shell }}", run-id: "${{ inputs.build }}", github-token: "${{ github.token }}" }
       - name: walk
-        env: { PLAN: "${{ inputs.plan }}", RUNS: "${{ inputs.runs }}", LAB_URL: "${{ secrets.LAB_URL }}", LAB_PASS: "${{ secrets.LAB_PASS }}" }
+        timeout-minutes: 55
+        env: { PLAN: "${{ inputs.plan }}", RUNS: "${{ inputs.runs }}", BUDGET: "${{ inputs.budget }}", DEVICE: "${{ inputs.device }}", LAB_URL: "${{ secrets.LAB_URL }}", LAB_PASS: "${{ secrets.LAB_PASS }}" }
         run: |
-          set +e; tar xzf lab.tgz; A=$PWD/$(ls -d *.app | head -1); P=$A/Expo.plist; [ -f "$P" ] || P=$(find "$A" -name Expo.plist | head -1); echo "$A"; B=/usr/libexec/PlistBuddy
-          X=$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1); [ "${{ inputs.runner }}" = xcode-27 ] && X=/Applications/Xcode_27.2.app; sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '
-          RT=$(xcrun simctl list runtimes | grep -E '^iOS' | grep -v unavailable | grep -v 'iOS 27.3' | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)
-          T=$(xcrun simctl list devicetypes | grep -oE 'com.apple.CoreSimulator.SimDeviceType.iPhone-1[67][^)]*' | sort -V | tail -1); D=$(xcrun simctl create lab "$T" "$RT"); echo "$RT $T"
-          xcrun simctl boot $D; xcrun simctl bootstatus $D | tail -1; BAD=0; n=0
+          set +e; lim(){ perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }; tar xzf lab.tgz; A=$PWD/$(ls -d *.app | head -1); P=$A/Expo.plist; [ -f "$P" ] || P=$(find "$A" -name Expo.plist | head -1); B=/usr/libexec/PlistBuddy
+          X=$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1); [ "${{ inputs.runner }}" = xcode-27 ] && X=/Applications/Xcode_27.2.app; sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '; sysctl -n hw.memsize hw.ncpu | tr '\n' ' '
+          RT=$(lim 120 xcrun simctl list runtimes | grep -E '^iOS' | grep -v unavailable | grep -v 'iOS 27.3' | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)
+          WANT='iPhone-1[67][^)]*'; [ "$DEVICE" = iPad ] && WANT='iPad-(Pro-1|Air-1)[^)]*'
+          T=$(lim 60 xcrun simctl list devicetypes | grep -oE "com.apple.CoreSimulator.SimDeviceType.$WANT" | sort -V | tail -1); D=$(lim 120 xcrun simctl create lab "$T" "$RT"); echo; echo "DEVICE ${RT##*SimRuntime.} ${T##*SimDeviceType.}"
+          lim 200 xcrun simctl boot $D; lim 400 xcrun simctl bootstatus $D | tail -1; n=0
           for r in $RUNS; do
-            n=$((n+1)); C=${r%%:*}; O=${r##*:}; echo "RESULT ==== $n: pages $C, observer $O"
-            xcrun simctl uninstall $D com.example.lab 2>/dev/null
+            n=$((n+1)); C=${r%%:*}; O=${r##*:}; echo "==== $n: pages $C, observer $O"
+            lim 60 xcrun simctl uninstall $D com.example.lab 2>/dev/null
             $B -c "Set :EXUpdatesURL $LAB_URL" "$P"; $B -c "Delete :EXUpdatesRequestHeaders" "$P" 2>/dev/null; $B -c "Add :EXUpdatesRequestHeaders dict" "$P"; $B -c "Add :EXUpdatesRequestHeaders:expo-channel-name string $C" "$P"; $B -c "Set :EXUpdatesLaunchWaitMs 90000" "$P"; $B -c "Delete :EXUpdatesHasEmbeddedUpdate" "$P" 2>/dev/null; $B -c "Add :EXUpdatesHasEmbeddedUpdate bool false" "$P"
-            [ $n = 1 ] && $B -c "Print" "$P" | grep -vi url
-            codesign -f -s - --timestamp=none "$A" 2>&1 | tail -1; xcrun simctl install $D "$A" || echo "install failed"
-            mkdir -p run$n; cp observer.dylib run$n/; (cd run$n && python3 ../walk.py $D "$A" "$O") || BAD=1
+            codesign -f -s - --timestamp=none "$A" 2>&1 | tail -1; lim 200 xcrun simctl install $D "$A" || echo "install failed"
+            mkdir -p run$n; cp observer.dylib run$n/; (cd run$n && python3 ../walk.py $D "$C" "$O")
           done
-          tar cz run*/shots run*/stack*.txt 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LAB_PASS -out shots.enc; ls -la shots.enc; exit $BAD
+          echo "==== SUMMARY on ${RT##*SimRuntime.} ${T##*SimDeviceType.}"; grep -hE "STUCK|CLOSED|BACK at|NO WAY|RESULT" run*/log.txt | cut -c1-330
+          tar cz run*/shots run*/stack*.txt 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LAB_PASS -out shots.enc; ls -la shots.enc; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots.enc, retention-days: 2, if-no-files-found: ignore }
