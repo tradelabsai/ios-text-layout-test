@@ -3,7 +3,8 @@ on: { push: { branches: [face] } }
 permissions: { contents: read }
 jobs:
   look:
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15, macos-26-intel] } }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +24,7 @@ jobs:
           grep -E "LOOK|Test Case|error:" test.log | head -40; echo "--- extension"; grep -vE "^Filtering|^Timestamp" ext.log | cut -c1-220 | head -25; wc -l ext.log; kill %1 %2 %3 2>/dev/null; ls shots | wc -l
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: look/shots, retention-days: 1, if-no-files-found: ignore }
+        with: { name: "shots-${{ matrix.mac }}", path: look/shots, retention-days: 1, if-no-files-found: ignore }
   plugin:
     if: "!contains(github.event.head_commit.message, 'look only')"
     runs-on: macos-26
