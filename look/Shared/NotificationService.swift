@@ -48,7 +48,7 @@ final class NotificationService: UNNotificationServiceExtension {
 enum AlertFace {
   static func message(_ content: UNNotificationContent, id: String, name: String, face: Data, done: @escaping (UNNotificationContent?) -> Void) {
     guard let copy = content.mutableCopy() as? UNMutableNotificationContent else { return done(nil) }
-    if !copy.title.isEmpty, copy.title != name { copy.subtitle = copy.title }
+    if !copy.title.isEmpty, copy.title != name { copy.body = copy.body.isEmpty ? copy.title : copy.title + "\n" + copy.body }
     let image = INImage(imageData: face)
     let sender = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name, image: image,
                           contactIdentifier: nil, customIdentifier: id, isMe: false, suggestionType: .none)
