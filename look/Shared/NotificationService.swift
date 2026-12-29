@@ -8,19 +8,19 @@ final class NotificationService: UNNotificationServiceExtension {
   private var download: URLSessionDownloadTask?
 
   override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
-    lock.lock(); handler = contentHandler; plain = request.content; lock.unlock()
-    let data = request.content.userInfo["body"] as? [String: Any] ?? [:]
-    if data["from"] as? String == "friend" {
-      FriendFace.message(request.content) { self.finish($0 ?? request.content) }
-      return
+    let content = request.content
+    lock.lock(); handler = contentHandler; plain = content; lock.unlock()
+    let data = content.userInfo["body"] as? [String: Any] ?? [:]
+    if let from = data["from"] as? [String: Any], let id = from["id"] as? String, let name = from["name"] as? String, !id.isEmpty, !name.isEmpty {
+      fetch(from["pic"]) { file, _ in
+        guard let file, let face = try? Data(contentsOf: file) else { return self.finish(content) }
+        AlertFace.message(content, id: id, name: name, face: face) { self.finish($0 ?? content) }
+      }
+    } else {
+      fetch((data["_richContent"] as? [String: Any])?["image"]) { file, type in
+        self.finish(AlertFace.picture(content, file: file, type: type) ?? content)
+      }
     }
-    guard let rich = data["_richContent"] as? [String: Any], let text = rich["image"] as? String,
-          let address = URL(string: text), address.scheme == "https" else { return finish(request.content) }
-    let task = URLSession.shared.downloadTask(with: address) { file, answer, _ in
-      self.finish(FriendFace.picture(request.content, file: file, type: answer?.mimeType) ?? request.content)
-    }
-    download = task
-    task.resume()
   }
 
   override func serviceExtensionTimeWillExpire() {
@@ -33,18 +33,28 @@ final class NotificationService: UNNotificationServiceExtension {
     lock.lock(); let answer = handler; handler = nil; lock.unlock()
     answer?(content)
   }
+
+  private func fetch(_ address: Any?, done: @escaping (URL?, String?) -> Void) {
+    guard let text = address as? String, let url = URL(string: text), url.scheme == "https" else { return done(nil, nil) }
+    let task = URLSession.shared.downloadTask(with: url) { file, answer, _ in
+      let good = (answer as? HTTPURLResponse)?.statusCode == 200 && answer?.mimeType?.hasPrefix("image/") == true
+      done(good ? file : nil, answer?.mimeType)
+    }
+    download = task
+    task.resume()
+  }
 }
 
-enum FriendFace {
-  static func message(_ content: UNNotificationContent, done: @escaping (UNNotificationContent?) -> Void) {
+enum AlertFace {
+  static func message(_ content: UNNotificationContent, id: String, name: String, face: Data, done: @escaping (UNNotificationContent?) -> Void) {
     guard let copy = content.mutableCopy() as? UNMutableNotificationContent else { return done(nil) }
-    if !copy.title.isEmpty, copy.title != "Friend" { copy.subtitle = copy.title }
-    let face = Bundle.main.url(forResource: "friend", withExtension: "png").flatMap { try? Data(contentsOf: $0) }.map { INImage(imageData: $0) }
-    let friend = INPerson(personHandle: INPersonHandle(value: "friend", type: .unknown), nameComponents: nil, displayName: "Friend",
-                         image: face, contactIdentifier: nil, customIdentifier: "friend", isMe: false, suggestionType: .none)
+    if !copy.title.isEmpty, copy.title != name { copy.subtitle = copy.title }
+    let image = INImage(imageData: face)
+    let sender = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name, image: image,
+                          contactIdentifier: nil, customIdentifier: id, isMe: false, suggestionType: .none)
     let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: copy.body, speakableGroupName: nil,
-                                     conversationIdentifier: "friend", serviceName: nil, sender: friend, attachments: nil)
-    if let face { intent.setImage(face, forParameterNamed: \.sender) }
+                                     conversationIdentifier: id, serviceName: nil, sender: sender, attachments: nil)
+    intent.setImage(image, forParameterNamed: \.sender)
     let talk = INInteraction(intent: intent, response: nil)
     talk.direction = .incoming
     talk.donate { _ in done(try? copy.updating(from: intent)) }

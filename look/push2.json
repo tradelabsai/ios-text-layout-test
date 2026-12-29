@@ -1,0 +1,1 @@
+{"Simulator Target Bundle": "com.example.Look", "aps": {"alert": {"title": "Above 98,000", "body": "The alert you set went off."}, "mutable-content": 1, "sound": "default"}, "body": {"_richContent": {"image": "https://raw.githubusercontent.com/tradelabsai/ios-text-layout-test/face/look/friend.png"}}}
