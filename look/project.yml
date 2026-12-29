@@ -1,0 +1,24 @@
+name: Look
+options: { bundleIdPrefix: com.example, deploymentTarget: { iOS: "16.4" } }
+settings: { base: { SWIFT_VERSION: "5.0", CODE_SIGN_IDENTITY: "-", CODE_SIGN_STYLE: Manual, MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1" } }
+targets:
+  Look:
+    type: application
+    platform: iOS
+    sources: [Host.swift, Shared]
+    info: { path: Look-Info.plist, properties: { UILaunchScreen: {}, NSUserActivityTypes: [INSendMessageIntent] } }
+    entitlements: { path: Look.entitlements, properties: { com.apple.developer.usernotifications.communication: true } }
+    dependencies: [ { target: Face } ]
+  Face:
+    type: app-extension
+    platform: iOS
+    sources: [Shared]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.example.Look.face, APPLICATION_EXTENSION_API_ONLY: "YES" } }
+    info: { path: Face-Info.plist, properties: { NSExtension: { NSExtensionPointIdentifier: com.apple.usernotifications.service, NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService" } } }
+  LookTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests.swift]
+    dependencies: [ { target: Look } ]
+schemes:
+  Look: { build: { targets: { Look: all, LookTests: [test] } }, test: { targets: [LookTests] } }

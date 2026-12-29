@@ -1,0 +1,2 @@
+{ "expo": { "name": "FaceTest", "slug": "facetest", "version": "1.0.0", "ios": { "bundleIdentifier": "com.example.facetest" },
+  "plugins": [ "expo-notifications", ["expo-widgets", { "bundleIdentifier": "com.example.facetest.widgets", "groupIdentifier": "group.com.example.facetest", "widgets": [ { "name": "Hello", "displayName": "Hello", "description": "Hello", "ios": { "supportedFamilies": ["systemSmall"] } } ] } ], "./plugins/withFriendFace" ] } }
