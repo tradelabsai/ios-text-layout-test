@@ -20,8 +20,8 @@ jobs:
           ( for i in $(seq 1 150); do xcrun simctl io $D screenshot shots/$(printf %03d $i).png >/dev/null 2>&1; sleep 1; done ) &
           ( sleep 40; for i in $(seq 1 8); do xcrun simctl push $D push$([ $((i%2)) = 0 ] && echo 2).json 2>&1 | tail -1; sleep 9; done ) &
           xcrun simctl spawn $D log stream --level debug --predicate 'process == "Face" OR (process == "SpringBoard" AND eventMessage CONTAINS "com.example.Look.face")' > ext.log 2>&1 &
-          set +e; timeout 420 xcodebuild test-without-building -project Look.xcodeproj -scheme Look -destination "id=$D" -derivedDataPath dd > test.log 2>&1 || gtimeout 1 true
-          grep -E "LOOK|Test Case|error:" test.log | head -40; echo "--- extension"; grep -vE "^Filtering|^Timestamp" ext.log | cut -c1-220 | head -25; wc -l ext.log; kill %1 %2 %3 2>/dev/null; ls shots | wc -l
+          set +e; perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -project Look.xcodeproj -scheme Look -destination "id=$D" -derivedDataPath dd > test.log 2>&1
+          grep -E "LOOK|Test Case|error:" test.log | head -40; tail -6 test.log | cut -c1-300; echo "--- extension"; grep -vE "^Filtering|^Timestamp" ext.log | cut -c1-220 | head -25; wc -l ext.log; kill %1 %2 %3 2>/dev/null; ls shots | wc -l
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.mac }}", path: look/shots, retention-days: 1, if-no-files-found: ignore }
