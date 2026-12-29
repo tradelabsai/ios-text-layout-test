@@ -2,19 +2,23 @@ name: walk
 on:
   workflow_dispatch:
     inputs:
+      langs: { default: '["ar","de","ja","fa"]', description: "a job of its own for each" }
+      runs: { default: "as gap gap27", description: "as: like members have it. gap: words missing or late. gap27: the same with the observer an iPhone on iOS 27 has. old: gap, the way it was before the repair" }
+      channel: { default: lab3 }
       runner: { default: macos-26 }
-      shell: { default: plain }
-      runs: { default: "lab5:0 lab4:0", description: "channel:observer, one after the other on the same phone. 1: with the observer an iPhone on iOS 27 has" }
-      plan: { default: '{"langs":["ar"],"stay":1800}' }
-      build: { required: true, description: "run that made the shell" }
+      ios: { default: "26" }
       device: { default: iPhone, description: "iPhone or iPad" }
-      budget: { default: "720", description: "seconds for each of the runs" }
+      shell: { default: plain }
+      build: { default: "52355736056", description: "run that made the shell" }
+      minutes: { default: "19", description: "all of it is over after this" }
 permissions: { contents: read, actions: read }
-run-name: "${{ inputs.device }}, ${{ inputs.shell }} shell: ${{ inputs.runs }} on ${{ inputs.runner }}"
+run-name: "${{ inputs.device }} iOS ${{ inputs.ios }} on ${{ inputs.runner }}, ${{ inputs.shell }}: ${{ inputs.runs }} in ${{ inputs.langs }}"
 jobs:
   walk:
+    name: "${{ matrix.lang }}"
+    strategy: { fail-fast: false, matrix: { lang: "${{ fromJSON(inputs.langs) }}" } }
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 65
+    timeout-minutes: 25
     continue-on-error: true # a red run mails the owner
     steps:
       - uses: actions/checkout@v4
@@ -22,24 +26,24 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: "shell-${{ inputs.shell }}", run-id: "${{ inputs.build }}", github-token: "${{ github.token }}" }
       - name: walk
-        timeout-minutes: 55
-        env: { PLAN: "${{ inputs.plan }}", RUNS: "${{ inputs.runs }}", BUDGET: "${{ inputs.budget }}", DEVICE: "${{ inputs.device }}", LAB_URL: "${{ secrets.LAB_URL }}", LAB_PASS: "${{ secrets.LAB_PASS }}" }
+        timeout-minutes: 22
+        env: { L: "${{ matrix.lang }}", RUNS: "${{ inputs.runs }}", CHANNEL: "${{ inputs.channel }}", IOS: "${{ inputs.ios }}", DEVICE: "${{ inputs.device }}", MINUTES: "${{ inputs.minutes }}", LAB_URL: "${{ secrets.LAB_URL }}", LAB_PASS: "${{ secrets.LAB_PASS }}" }
         run: |
-          set +e; lim(){ perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }; tar xzf lab.tgz; A=$PWD/$(ls -d *.app | head -1); P=$A/Expo.plist; [ -f "$P" ] || P=$(find "$A" -name Expo.plist | head -1); B=/usr/libexec/PlistBuddy
-          X=$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1); [ "${{ inputs.runner }}" = xcode-27 ] && X=/Applications/Xcode_27.2.app; sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '; sysctl -n hw.memsize hw.ncpu | tr '\n' ' '
-          RT=$(lim 120 xcrun simctl list runtimes | grep -E '^iOS' | grep -v unavailable | grep -v 'iOS 27.3' | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)
-          WANT='iPhone-1[67][^)]*'; [ "$DEVICE" = iPad ] && WANT='iPad-(Pro-1|Air-1)[^)]*'
-          T=$(lim 60 xcrun simctl list devicetypes | grep -oE "com.apple.CoreSimulator.SimDeviceType.$WANT" | sort -V | tail -1); D=$(lim 120 xcrun simctl create lab "$T" "$RT"); echo; echo "DEVICE ${RT##*SimRuntime.} ${T##*SimDeviceType.}"
-          lim 200 xcrun simctl boot $D; lim 400 xcrun simctl bootstatus $D | tail -1; n=0
+          set +e; export JOB_END=$(( $(date +%s) + MINUTES * 60 )); lim(){ perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }; say(){ echo "$(( $(date +%s) - JOB_END + MINUTES * 60 ))s $*"; }
+          tar xzf lab.tgz; A=$PWD/$(ls -d *.app | head -1); P=$A/Expo.plist; [ -f "$P" ] || P=$(find "$A" -name Expo.plist | head -1); B=/usr/libexec/PlistBuddy
+          X=$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1); [ "${{ inputs.runner }}" = xcode-27 ] && X=/Applications/Xcode_27.2.app; sudo xcode-select -s "$X"; xcodebuild -version | tr '\n' ' '; sw_vers -productVersion | tr '\n' ' '; sysctl -n hw.model hw.memsize hw.ncpu | tr '\n' ' '; echo
+          xcrun -sdk iphonesimulator clang -arch $(uname -m) -mios-simulator-version-min=17.0 -fobjc-arc -dynamiclib -framework UIKit -framework Foundation observer.m -o observer.dylib && codesign -f -s - observer.dylib 2>/dev/null; ls -la observer.dylib
+          read D V N <<< "$(python3 pick.py)"; say "DEVICE $N on iOS $V"; [ -z "$D" ] && { echo "RESULT $L: no simulated phone on this Mac"; exit 0; }
+          lim 240 xcrun simctl boot $D; lim 420 xcrun simctl bootstatus $D | tail -1; say "the phone is up"
           for r in $RUNS; do
-            n=$((n+1)); C=${r%%:*}; O=${r##*:}; echo "==== $n: pages $C, observer $O"
-            lim 60 xcrun simctl uninstall $D com.example.lab 2>/dev/null
-            $B -c "Set :EXUpdatesURL $LAB_URL" "$P"; $B -c "Delete :EXUpdatesRequestHeaders" "$P" 2>/dev/null; $B -c "Add :EXUpdatesRequestHeaders dict" "$P"; $B -c "Add :EXUpdatesRequestHeaders:expo-channel-name string $C" "$P"; $B -c "Set :EXUpdatesLaunchWaitMs 90000" "$P"; $B -c "Delete :EXUpdatesHasEmbeddedUpdate" "$P" 2>/dev/null; $B -c "Add :EXUpdatesHasEmbeddedUpdate bool false" "$P"
+            [ $(date +%s) -gt $(( JOB_END - 60 )) ] && { echo "RESULT $r $L: not walked, the time was over"; continue; }
+            say "==== $r"; lim 60 xcrun simctl uninstall $D com.example.lab 2>/dev/null
+            $B -c "Set :EXUpdatesURL $LAB_URL" "$P"; $B -c "Delete :EXUpdatesRequestHeaders" "$P" 2>/dev/null; $B -c "Add :EXUpdatesRequestHeaders dict" "$P"; $B -c "Add :EXUpdatesRequestHeaders:expo-channel-name string $CHANNEL" "$P"; $B -c "Set :EXUpdatesLaunchWaitMs 90000" "$P"; $B -c "Delete :EXUpdatesHasEmbeddedUpdate" "$P" 2>/dev/null; $B -c "Add :EXUpdatesHasEmbeddedUpdate bool false" "$P"
             codesign -f -s - --timestamp=none "$A" 2>&1 | tail -1; lim 200 xcrun simctl install $D "$A" || echo "install failed"
-            mkdir -p run$n; cp observer.dylib run$n/; (cd run$n && python3 ../walk.py $D "$C" "$O")
+            mkdir -p run-$r; cp observer.dylib run-$r/; (cd run-$r && python3 ../walk.py $D $L $r)
           done
-          echo "==== SUMMARY on ${RT##*SimRuntime.} ${T##*SimDeviceType.}"; grep -hE "STUCK|CLOSED|BACK at|NO WAY|RESULT" run*/log.txt | cut -c1-330
-          tar cz run*/shots run*/stack*.txt 2>/dev/null | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LAB_PASS -out shots.enc; ls -la shots.enc; exit 0
+          echo "==== SUMMARY $L on $N, iOS $V, ${{ inputs.shell }} shell, pages $CHANNEL"; grep -hE "STUCK|CLOSED|BACK at|NO WAY|NOT CHANGED|STAND-IN|WHY|TABLE|RESULT" run-*/log.txt | cut -c1-700
+          tar czf shots.tgz run-*/shots run-*/stack*.txt 2>/dev/null; openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LAB_PASS -in shots.tgz -out shots-$L.enc; ls -la shots-$L.enc; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots.enc, retention-days: 2, if-no-files-found: ignore }
+        with: { name: "shots-${{ matrix.lang }}", path: "shots-*.enc", retention-days: 2, if-no-files-found: ignore }
